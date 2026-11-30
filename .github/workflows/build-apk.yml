@@ -1,0 +1,125 @@
+name: Build Universal Release APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Android SDK packages
+        run: sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Determine APK version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" == v* ]]; then
+            VERSION="$GITHUB_REF_NAME"
+          else
+            VERSION="$(grep -oE 'versionName[[:space:]]*=[[:space:]]*"[^"]+"' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)"/\1/')"
+          fi
+          if [[ -z "$VERSION" ]]; then
+            echo "::error::Could not determine the app version."
+            exit 1
+          fi
+          echo "value=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build release APK
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Verify universal APK contains both ABIs
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [[ ${#apks[@]} -eq 0 ]]; then
+            echo "::error::No release APK was produced."
+            exit 1
+          fi
+          for apk in "${apks[@]}"; do
+            for abi in arm64-v8a armeabi-v7a; do
+              if ! unzip -Z1 "$apk" | grep -q "^lib/${abi}/"; then
+                echo "::error::$apk is missing native libraries for $abi."
+                exit 1
+              fi
+            done
+          done
+
+      - name: Rename release APK
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if [[ ${#apks[@]} -ne 1 ]]; then
+            echo "::error::Expected exactly one release APK, found ${#apks[@]}."
+            exit 1
+          fi
+          target="app/build/outputs/apk/release/GamepadMan-${VERSION}-universal.apk"
+          mv "${apks[0]}" "$target"
+          echo "APK renamed to $target"
+
+      - name: Upload universal APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: gamepadman-universal-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Download universal APK artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: gamepadman-universal-apk
+          path: release-apk
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: GamepadMan ${{ github.ref_name }}
+          generate_release_notes: true
+          files: release-apk/*.apk
+          fail_on_unmatched_files: true
+          overwrite_files: true
