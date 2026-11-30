@@ -67,6 +67,8 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 The release build is signed with the debug key so it can be sideloaded. Use your own keystore to publish.
 
+Universal release APKs (`arm64-v8a` + `armeabi-v7a`) are published on the [Releases page](https://github.com/NotoriousArnav/gamepadman-android/releases). For automatic updates, follow the [Obtainium guide](docs/OBTAINIUM.md).
+
 ## First run (one time)
 
 1. Open GamepadMan and tap **Activate**.
