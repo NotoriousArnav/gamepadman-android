@@ -10,7 +10,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.gamepadman.core.ReportChannel
+import com.gamepadman.core.ReportSink
 import com.gamepadman.layout.Ctl
 import com.gamepadman.layout.PadProfile
 import com.gamepadman.layout.Store
@@ -20,7 +20,7 @@ import com.gamepadman.layout.Store
  * screen and the Bluetooth controller screen.
  */
 @SuppressLint("ViewConstructor")
-class PadPanel(context: Context, output: ReportChannel?) : FrameLayout(context) {
+class PadPanel(context: Context, output: ReportSink?) : FrameLayout(context) {
     val pad = GamepadView(context).apply { this.output = output }
 
     /** Called when the user leaves edit mode (true = saved). */

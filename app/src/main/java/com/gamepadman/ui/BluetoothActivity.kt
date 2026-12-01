@@ -64,6 +64,7 @@ class BluetoothActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        BtGamepad.onForeground(this)
         resumeTick.intValue++
     }
 }
@@ -74,17 +75,27 @@ private fun BluetoothScreen(tick: Int) {
     val ctx = LocalContext.current
     val status by BtGamepad.status.collectAsState()
     val svc by PadService.state.collectAsState()
+    val isBle = status.phase == BtGamepad.Phase.BLE_READY || status.phase == BtGamepad.Phase.BLE_CONNECTED
     var permTick by remember { mutableIntStateOf(0) }
     val hasPerm = remember(tick, permTick) { BtGamepad.hasPermission(ctx) }
     val btOn = remember(tick, permTick, status) { BtGamepad.isAdapterOn(ctx) }
     val devices: List<BluetoothDevice> = remember(tick, permTick, status) { BtGamepad.bondedDevices(ctx) }
 
+    fun restartBluetoothMode() {
+        if (svc.bluetooth) PadService.send(ctx, PadService.ACTION_BT_START)
+    }
+
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permTick++ }
     val enableLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         permTick++
-        if (svc.bluetooth) PadService.send(ctx, PadService.ACTION_BT_START)
+        restartBluetoothMode()
     }
-    val discoverLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { permTick++ }
+    val discoverLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        permTick++
+        // Android unregisters Bluetooth HID while another activity is foreground.
+        // Re-send BT_START after the discoverability dialog closes so the SDP record comes back.
+        restartBluetoothMode()
+    }
 
     LazyColumn(
         Modifier.fillMaxSize().systemBarsPadding(),
@@ -105,7 +116,9 @@ private fun BluetoothScreen(tick: Int) {
                 val (text, tone) = when (status.phase) {
                     BtGamepad.Phase.OFF -> "Off" to Tone.IDLE
                     BtGamepad.Phase.CONNECTED -> "Connected to ${status.host}" to Tone.OK
+                    BtGamepad.Phase.BLE_CONNECTED -> "BLE HID connected to ${status.host}" to Tone.OK
                     BtGamepad.Phase.READY -> "Ready — waiting for a host to connect" to Tone.WARN
+                    BtGamepad.Phase.BLE_READY -> "BLE HID ready — scan from the host" to Tone.WARN
                     BtGamepad.Phase.STARTING, BtGamepad.Phase.CONNECTING -> "Connecting…" to Tone.WARN
                     BtGamepad.Phase.NO_PERMISSION -> "Bluetooth permission needed" to Tone.ERROR
                     BtGamepad.Phase.BT_DISABLED -> "Bluetooth is off" to Tone.ERROR
@@ -128,7 +141,16 @@ private fun BluetoothScreen(tick: Int) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(40); Store.btName = name },
-                    label = { Text("Controller name (applied when started)") },
+                    label = { Text("Classic HID name (applied when started)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                var bleName by remember { mutableStateOf(Store.bleName) }
+                OutlinedTextField(
+                    value = bleName,
+                    onValueChange = { bleName = it.take(40); Store.bleName = bleName },
+                    label = { Text("BLE fallback name (advertised)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -162,7 +184,7 @@ private fun BluetoothScreen(tick: Int) {
                 }
             }
         }
-        if (svc.bluetooth && hasPerm) {
+        if (svc.bluetooth && hasPerm && !isBle) {
             item {
                 Section("Paired devices", R.drawable.ic_link, "Connect to a host you already paired with") {
                     if (devices.isEmpty()) {
@@ -184,13 +206,27 @@ private fun BluetoothScreen(tick: Int) {
                 }
             }
         }
+        if (svc.bluetooth && hasPerm && isBle) {
+            item {
+                Section("BLE HID fallback", R.drawable.ic_bluetooth, "HID over GATT") {
+                    Text(
+                        "This phone cannot use Classic Bluetooth HID, so GamepadMan is advertising an Xbox Wireless Controller (VID 045E:0B13) named “${Store.bleName}”. On the host, scan for new Bluetooth LE devices and connect to that name. The host starts the connection; there is no phone-side Connect button in this mode. Games that support Xbox controller rumble will vibrate the phone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         item {
             Section("Tips", R.drawable.ic_circle_alert) {
                 listOf(
+                    "Classic HID is used when the phone exposes HID_DEVICE; BLE HID (HID over GATT) is used automatically when it does not.",
                     "Windows / Linux / Mac: Settings → Bluetooth → Add device → pick this phone. It appears as a standard gamepad (use Steam Input or a game that supports DirectInput controllers).",
+                    "BLE HID hosts must support the HID service (0x1812). “Make visible” is only needed for Classic Bluetooth pairing.",
+                    "The BLE fallback reports as an Xbox One Wireless controller (045E:0B13) so games map LT/RT correctly and send rumble. Forget old GamepadMan/phone pairings on both devices before connecting.",
                     "Android TV / tablets / phones: pair from Bluetooth settings; games see a normal gamepad.",
                     "Xbox and PlayStation consoles only accept their own licensed controllers, so they are not supported.",
-                    "If a host does not see the phone, tap “Make visible” and pair again. Some phone makers disable the Bluetooth HID profile.",
+                    "If a host does not see the phone, restart Bluetooth mode and scan again. Some phone makers disable the Classic HID profile.",
                 ).forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
             }
         }

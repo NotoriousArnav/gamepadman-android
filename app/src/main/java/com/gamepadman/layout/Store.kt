@@ -104,6 +104,11 @@ object Store {
         get() = prefs.getString("btName", "Xbox Wireless Controller") ?: "Xbox Wireless Controller"
         set(v) { prefs.edit().putString("btName", v).apply() }
 
+    /** BLE advertiser name; kept separate so it does not collide with a real Xbox controller. */
+    var bleName: String
+        get() = prefs.getString("bleName", "GamepadMan BLE") ?: "GamepadMan BLE"
+        set(v) { prefs.edit().putString("bleName", v).apply() }
+
     var btLastHost: String?
         get() = prefs.getString("btHost", null)
         set(v) { prefs.edit().putString("btHost", v).apply() }

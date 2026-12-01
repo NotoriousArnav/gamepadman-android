@@ -16,7 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import com.gamepadman.core.Dpad
 import com.gamepadman.core.PadState
-import com.gamepadman.core.ReportChannel
+import com.gamepadman.core.ReportSink
 import com.gamepadman.layout.CType
 import com.gamepadman.layout.Ctl
 import com.gamepadman.layout.PadProfile
@@ -46,7 +46,7 @@ class GamepadView(context: Context) : View(context) {
     }
 
     /** Where the state goes (null in pure edit mode). */
-    var output: ReportChannel? = null
+    var output: ReportSink? = null
 
     var onSelectionChanged: ((Ctl?) -> Unit)? = null
     var onLayoutEdited: (() -> Unit)? = null

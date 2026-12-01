@@ -66,7 +66,7 @@ class ControllerActivity : ComponentActivity() {
         immersive()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val dp = resources.displayMetrics.density
-        panel = PadPanel(this, PadHub.bluetooth).apply {
+        panel = PadPanel(this, PadHub.bluetoothController).apply {
             setBackgroundColor(Color.rgb(10, 12, 15))
             setProfile(Store.active())
         }
@@ -116,6 +116,6 @@ class ControllerActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         panel.pad.releaseAll()
-        PadHub.bluetooth.neutral()
+        PadHub.bluetoothController.neutral()
     }
 }
